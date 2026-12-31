@@ -54,13 +54,13 @@ object Controls {
             return (if (a != null) inferShuffle(text(a)) else null) ?: countedShuffle
         }
 
-    /** Eylem "sonraki modu aç" der; bu yüzden mevcut mod, eylemin hedefinden bir önceki moddur. */
+    /** Düğme adı mevcut durumu söyler (VIVI: "Tekrarlama modu kapalı", "Sırayı tekrarla", "Şu anki şarkıyı tekrarla"). */
     private fun inferRepeat(s: String): Int? {
-        // Türkçe düğme adları (VIVI): "Sırayı tekrarla" -> kapalı, "Şarkıyı tekrarla" -> liste, "Tekrarı kapat" -> tek şarkı
-        if (s.contains("sırayı") || s.contains("listeyi") || s.contains("tümünü")) return 0
-        if (s.contains("şarkıyı") || s.contains("parçayı")) return 1
-        if (s.contains("kapat")) return 2
+        if (s.contains("kapalı")) return 0
+        if (s.contains("şarkıyı") || s.contains("parçayı")) return 2
+        if (s.contains("sırayı") || s.contains("listeyi") || s.contains("tümünü")) return 1
         if (!(s.contains("repeat_") || s.contains("repeat "))) return null
+        // Spotify kimlikleri sonraki eylemi söyler: açık olan modun bir öncesi
         return when {
             s.contains("one") || s.contains("track") -> 1
             s.contains("all") && s.contains("off") -> 1

@@ -271,8 +271,8 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         val controls = LinearLayout(context)
         controls.orientation = LinearLayout.HORIZONTAL
         controls.gravity = Gravity.CENTER_VERTICAL
-        iconBtn(btnPrev, R.drawable.ic_prev, 26f)
-        iconBtn(btnNext, R.drawable.ic_next, 26f)
+        iconBtn(btnPrev, R.drawable.ic_skip_prev_o, 22f)
+        iconBtn(btnNext, R.drawable.ic_skip_next_o, 22f)
         btnPrev.background = shape(Color.rgb(146, 146, 146), 36f, 36f, 36f, 36f)
         btnNext.background = shape(Color.rgb(146, 146, 146), 36f, 36f, 36f, 36f)
         btnPrev.setColorFilter(DARK_INK)
@@ -482,7 +482,7 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
             }
             thumb.clipToOutline = true
             thumb.setBackgroundColor(Color.argb(40, 255, 255, 255))
-            val ic = item.description.iconBitmap
+            val ic = CoverCache.getForItem(MediaRepo.info?.packageName ?: "", item)
             if (ic != null) thumb.setImageBitmap(ic)
             thumbBox.addView(thumb, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             if (isActive) {

@@ -41,6 +41,7 @@ class LockPanelActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CoverCache.init(this)
 
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)

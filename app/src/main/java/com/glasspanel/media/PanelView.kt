@@ -587,7 +587,7 @@ class PanelView(context: Context) : LinearLayout(context), MediaPanel {
                 }
             }
             thumb.clipToOutline = true
-            val ic = item.description.iconBitmap
+            val ic = CoverCache.getForItem(MediaRepo.info?.packageName ?: "", item)
             if (ic != null) thumb.setImageBitmap(ic)
             thumbBox.addView(thumb, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             if (isActive) {

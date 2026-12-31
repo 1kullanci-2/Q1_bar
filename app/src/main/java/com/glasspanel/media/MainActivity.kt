@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CoverCache.init(this)
 
         InstallCounter.register(this)
         if (!Prefs.setupDone(this)) {

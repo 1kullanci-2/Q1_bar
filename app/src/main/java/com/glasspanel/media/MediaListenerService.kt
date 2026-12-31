@@ -15,6 +15,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.Uri
@@ -62,6 +63,10 @@ class MediaListenerService : NotificationListenerService() {
             rebuild()
         }
 
+        override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) {
+            current?.let { prefetchQueue(it) }
+        }
+
         override fun onSessionDestroyed() {
             refresh()
         }
@@ -79,6 +84,7 @@ class MediaListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        CoverCache.init(this)
         val m = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
         val comp = ComponentName(this, MediaListenerService::class.java)
         msm = m
@@ -191,10 +197,14 @@ class MediaListenerService : NotificationListenerService() {
             ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
         val album = md.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
         val duration = md.getLong(MediaMetadata.METADATA_KEY_DURATION)
-        val art = md.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val live = md.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             ?: loadArtFromUri(md)
+        // kapak geldiyse diske kaydet; gelmediyse (ör. internet yok) kayıtlı kopyayı kullan
+        if (live != null) CoverCache.saveForMetadata(c.packageName, md, live)
+        val art = live ?: CoverCache.getForMetadata(c.packageName, md)
+        prefetchQueue(c)
         val playing = st?.state == PlaybackState.STATE_PLAYING
         val info = TrackInfo(
             title = title,
@@ -214,6 +224,21 @@ class MediaListenerService : NotificationListenerService() {
 
         if (playing && !lastPlaying) showForLock()
         lastPlaying = playing
+    }
+
+    private var queueSig = ""
+
+    private fun prefetchQueue(c: MediaController) {
+        val q = try {
+            c.queue
+        } catch (_: Exception) {
+            null
+        }
+        if (q.isNullOrEmpty()) return
+        val sig = c.packageName + ":" + q.size + ":" + q.first().queueId + ":" + q.last().queueId
+        if (sig == queueSig) return
+        queueSig = sig
+        CoverCache.prefetch(c.packageName, q)
     }
 
     private fun loadArtFromUri(md: MediaMetadata): Bitmap? {
