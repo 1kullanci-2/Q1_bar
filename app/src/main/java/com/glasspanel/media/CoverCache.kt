@@ -84,13 +84,11 @@ object CoverCache {
         for (k in keys) {
             val f = file(k) ?: continue
             if (f.exists()) continue
-            if (bytes == null) {
-                val bo = java.io.ByteArrayOutputStream()
-                s.compress(Bitmap.CompressFormat.JPEG, 88, bo)
-                bytes = bo.toByteArray()
-            }
+            val data = bytes ?: java.io.ByteArrayOutputStream().also {
+                s.compress(Bitmap.CompressFormat.JPEG, 88, it)
+            }.toByteArray().also { bytes = it }
             try {
-                f.writeBytes(bytes)
+                f.writeBytes(data)
             } catch (_: Exception) {
             }
             mem[k] = s
