@@ -30,6 +30,14 @@ class MediaListenerService : NotificationListenerService() {
     companion object {
         const val NOTIF_ID = 4242
         private const val CHANNEL = "kilit_paneli"
+
+        @Volatile
+        var instance: MediaListenerService? = null
+    }
+
+    /** Uygulama açma/kapama düğmesi değişince oturumları yeniden değerlendirir. */
+    fun reload() {
+        handler.post { refresh() }
     }
 
     private var msm: MediaSessionManager? = null
@@ -75,6 +83,7 @@ class MediaListenerService : NotificationListenerService() {
         val comp = ComponentName(this, MediaListenerService::class.java)
         msm = m
         component = comp
+        instance = this
         try {
             m.addOnActiveSessionsChangedListener(sessionsListener, comp)
         } catch (_: SecurityException) {
@@ -102,6 +111,7 @@ class MediaListenerService : NotificationListenerService() {
     }
 
     private fun cleanup() {
+        instance = null
         try {
             msm?.removeOnActiveSessionsChangedListener(sessionsListener)
         } catch (_: Exception) {
@@ -137,6 +147,19 @@ class MediaListenerService : NotificationListenerService() {
     }
 
     private fun pick(list: List<MediaController>?) {
+        if (!Prefs.enabled(this)) {
+            // uygulama kapalı: oturum izlenmez, panel ve widget boşalır
+            current?.let {
+                try {
+                    it.unregisterCallback(callback)
+                } catch (_: Exception) {
+                }
+            }
+            current = null
+            lastPlaying = false
+            MediaRepo.publish(null, null)
+            return
+        }
         val chosen = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: list?.firstOrNull()
         if (chosen?.sessionToken != current?.sessionToken) {

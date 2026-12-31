@@ -30,7 +30,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var notifStatus: TextView
     private lateinit var overlayStatus: TextView
     private lateinit var batteryStatus: TextView
-    private lateinit var panel: PanelView
+    private lateinit var panel: MediaPanel
+    private lateinit var previewWrap: FrameLayout
     private lateinit var previewTime: TextClock
     private lateinit var previewDate: TextClock
     private lateinit var sizeLabel: TextView
@@ -69,8 +70,26 @@ class MainActivity : AppCompatActivity() {
             Ui.lp(this, 4f)
         )
 
+        // Uygulamayı komple aç / kapat
+        val power = Ui.card(this, root, 16f)
+        val powerSwitch = MaterialSwitch(this)
+        powerSwitch.text = "Medya Paneli çalışsın"
+        powerSwitch.setTextColor(getColor(R.color.ink))
+        powerSwitch.textSize = 16f
+        powerSwitch.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        powerSwitch.isChecked = Prefs.enabled(this)
+        powerSwitch.setOnCheckedChangeListener { _, v ->
+            AppState.setEnabled(this, v)
+            refreshStatus()
+        }
+        power.addView(powerSwitch)
+        power.addView(
+            Ui.soft(this, "Kapatınca arka plan bildirimi kalkar; panel ve widget, tekrar açana kadar çalışmaz."),
+            Ui.lp(this, 2f)
+        )
+
         // Hakkında (en üstte)
-        val about = Ui.card(this, root, 16f)
+        val about = Ui.card(this, root, 12f)
         about.addView(Ui.row(this, "Hakkında", "Sürüm ${BuildConfig.VERSION_NAME} · yapımcı ve proje", null) {
             startActivity(Intent(this, AboutActivity::class.java))
         })
@@ -98,18 +117,8 @@ class MainActivity : AppCompatActivity() {
         upd.addView(updBtn, Ui.lp(this, 14f))
 
         // Önizleme
-        panel = PanelView(this)
-        panel.maxCoverDp = 230f
-        panel.onPalette = { a ->
-            previewAccent = a
-            applyClockPreview()
-        }
-        val previewWrap = FrameLayout(this)
-        val w = minOf(resources.displayMetrics.widthPixels - dpi(36f), dpi(380f))
-        previewWrap.addView(
-            panel,
-            FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL)
-        )
+        previewWrap = FrameLayout(this)
+        buildPreview()
         root.addView(Ui.section(this, "ÖNİZLEME"), Ui.lp(this, 24f))
         root.addView(previewWrap, Ui.lp(this, 10f))
 
@@ -118,6 +127,30 @@ class MainActivity : AppCompatActivity() {
         val lock = Ui.card(this, root, 8f)
         lock.addView(switchRow("Müzik çalınca paneli otomatik aç", Prefs.lockPanel(this)) { Prefs.setLockPanel(this, it) })
         lock.addView(switchRow("Sadece müzik çalarken göster", Prefs.onlyWhilePlaying(this)) { Prefs.setOnlyWhilePlaying(this, it) })
+        lock.addView(Ui.text(this, "Panel stili", 15f, bold = true), Ui.lp(this, 14f))
+        val styleGroup = RadioGroup(this)
+        styleGroup.orientation = RadioGroup.VERTICAL
+        val styleNames = listOf("İki kartlı (kapak ve kontroller ayrı)", "Tam ekran kapak")
+        val styleRadios = ArrayList<RadioButton>()
+        for (n in styleNames) {
+            val rb = MaterialRadioButton(this)
+            rb.id = View.generateViewId()
+            rb.text = n
+            rb.setTextColor(getColor(R.color.ink))
+            rb.textSize = 15f
+            styleGroup.addView(rb)
+            styleRadios.add(rb)
+        }
+        styleGroup.check(styleRadios[Prefs.panelStyle(this).coerceIn(0, 1)].id)
+        styleGroup.setOnCheckedChangeListener { _, id ->
+            val idx = styleRadios.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                Prefs.setPanelStyle(this, idx)
+                buildPreview()
+            }
+        }
+        lock.addView(styleGroup, Ui.lp(this, 2f))
+
         // ---- Saat ----
         root.addView(Ui.section(this, "SAAT"), Ui.lp(this, 24f))
         val clock = Ui.card(this, root, 8f)
@@ -254,6 +287,30 @@ class MainActivity : AppCompatActivity() {
         Net.async({ Profile.refresh(applicationContext) }) { }
     }
 
+    /** Seçili panel stiline göre önizlemeyi yeniden kurar. */
+    private fun buildPreview() {
+        previewWrap.removeAllViews()
+        val w = minOf(resources.displayMetrics.widthPixels - dpi(36f), dpi(380f))
+        val p: MediaPanel
+        if (Prefs.panelStyle(this) == 1) {
+            val fp = FullPanelView(this)
+            fp.setPreview(true)
+            previewWrap.addView(fp, FrameLayout.LayoutParams(w, dpi(500f), Gravity.CENTER_HORIZONTAL))
+            p = fp
+        } else {
+            val pv = PanelView(this)
+            pv.maxCoverDp = 230f
+            previewWrap.addView(pv, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+            p = pv
+        }
+        p.onPalette = { a ->
+            previewAccent = a
+            applyClockPreview()
+        }
+        panel = p
+        p.render()
+    }
+
     private fun switchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit): MaterialSwitch {
         val s = MaterialSwitch(this)
         s.text = label
@@ -340,8 +397,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    /** İzin durumları, başlık hapı ve uyarı şeridini günceller. */
+    private fun refreshStatus() {
         val notifOn = Perms.notificationAccess(this)
         val overlayOn = Perms.overlay(this)
         val batteryOk = Perms.battery(this)
@@ -354,8 +411,13 @@ class MainActivity : AppCompatActivity() {
         if (!notifOn) missing.add("bildirim erişimi")
         if (!overlayOn) missing.add("üstünde göster izni")
         val ok = missing.isEmpty()
-        Ui.setPill(runPill, ok, "Çalışıyor", "Kurulum eksik")
-        if (ok) {
+        val enabled = Prefs.enabled(this)
+        if (!enabled) {
+            Ui.setPill(runPill, false, "", "Kapalı")
+        } else {
+            Ui.setPill(runPill, ok, "Çalışıyor", "Kurulum eksik")
+        }
+        if (ok || !enabled) {
             banner.visibility = View.GONE
         } else {
             banner.visibility = View.VISIBLE
@@ -368,8 +430,13 @@ class MainActivity : AppCompatActivity() {
             bg.setStroke(dpi(1f), com.glasspanel.media.withAlpha(tint, 90))
             banner.background = bg
         }
+    }
 
-        if (notifOn) {
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+
+        if (Perms.notificationAccess(this) && Prefs.enabled(this)) {
             // dinleyiciyi ve arka plan servisini canlandır
             KeepAliveService.start(this)
             KeepAliveService.rebind(this)

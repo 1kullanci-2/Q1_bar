@@ -21,6 +21,7 @@ class KeepAliveService : Service() {
         private const val NOTIF_ID = 1001
 
         fun start(ctx: Context) {
+            if (!Prefs.enabled(ctx)) return
             try {
                 ctx.applicationContext.startForegroundService(
                     Intent(ctx.applicationContext, KeepAliveService::class.java)
@@ -59,6 +60,10 @@ class KeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!Prefs.enabled(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         rebind(this)
         return START_STICKY
     }

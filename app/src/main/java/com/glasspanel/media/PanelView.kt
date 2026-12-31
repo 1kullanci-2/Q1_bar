@@ -117,15 +117,17 @@ internal class CoverCard(context: Context) : FrameLayout(context) {
  *  - altta ince kart: süre çubuğu ve önceki / oynat-durdur / sonraki düğmeleri
  * Kapak boyutu, panele verilen yüksekliğe göre otomatik ayarlanır.
  */
-class PanelView(context: Context) : LinearLayout(context) {
+class PanelView(context: Context) : LinearLayout(context), MediaPanel {
 
     var maxCoverDp: Float = 360f
 
     /** Kapak değişince vurgu rengini dışarıya bildirir. */
-    var onPalette: ((Int) -> Unit)? = null
+    override var onPalette: ((Int) -> Unit)? = null
 
     /** Uygulama adı kutucuğuna ya da simgesine dokunulunca çağrılır. */
-    var onOpenApp: (() -> Unit)? = null
+    override var onOpenApp: (() -> Unit)? = null
+
+    override var onClose: (() -> Unit)? = null
 
     private val cardTop = CoverCard(context)
     private val cardBottom = CoverCard(context)
@@ -718,7 +720,7 @@ class PanelView(context: Context) : LinearLayout(context) {
         requestLayout()
     }
 
-    fun render() {
+    override fun render() {
         val i = MediaRepo.info
         if (i == null) {
             appChip.text = "Medya Paneli"

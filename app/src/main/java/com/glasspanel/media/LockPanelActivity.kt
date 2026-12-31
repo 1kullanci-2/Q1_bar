@@ -110,21 +110,47 @@ class LockPanelActivity : Activity() {
             }
         )
         ClockStyle.apply(this, time, date, baseTimeSp, CoverPalette.DEFAULT_ACCENT)
-        root.addView(clockBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.27f))
+        if (Prefs.panelStyle(this) == 1) {
+            // tam ekran kapak paneli: saat kapağın üstünde, kapatmak için üstteki ince çubuk aşağı çekilir
+            val frame = FrameLayout(this)
+            frame.setBackgroundColor(Color.argb(95, 0, 0, 0))
+            val full = FullPanelView(this)
+            full.onPalette = { accent -> date.setTextColor(accent) }
+            full.onOpenApp = { openMusicApp() }
+            full.onClose = { finish() }
+            full.onDragY = { dy -> clockBox.translationY = dy }
+            frame.addView(full, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            val clp = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            )
+            clp.topMargin = dpi(96f)
+            frame.addView(clockBox, clp)
+            frame.setOnApplyWindowInsetsListener { _, insets ->
+                full.setInsets(insets.systemWindowInsetTop, insets.systemWindowInsetBottom)
+                clp.topMargin = insets.systemWindowInsetTop + dpi(72f)
+                clockBox.layoutParams = clp
+                insets
+            }
+            setContentView(frame)
+        } else {
+            root.addView(clockBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.27f))
 
-        // --- alt bölüm: panel, kalan yüksekliğe göre oranlanır ---
-        val panelArea = FrameLayout(this)
-        val panel = PanelView(this)
-        panel.onPalette = { accent -> date.setTextColor(accent) }
-        panel.onOpenApp = { openMusicApp() }
-        val width = minOf(resources.displayMetrics.widthPixels - dpi(32f), dpi(380f))
-        panelArea.addView(
-            panel,
-            FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
-        )
-        root.addView(panelArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.73f))
+            // --- alt bölüm: panel, kalan yüksekliğe göre oranlanır ---
+            val panelArea = FrameLayout(this)
+            val panel = PanelView(this)
+            panel.onPalette = { accent -> date.setTextColor(accent) }
+            panel.onOpenApp = { openMusicApp() }
+            val width = minOf(resources.displayMetrics.widthPixels - dpi(32f), dpi(380f))
+            panelArea.addView(
+                panel,
+                FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            )
+            root.addView(panelArea, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.73f))
 
-        setContentView(root)
+            setContentView(root)
+        }
 
         registerReceiver(userPresent, IntentFilter(Intent.ACTION_USER_PRESENT))
         registered = true
