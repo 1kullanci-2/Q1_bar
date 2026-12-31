@@ -119,6 +119,7 @@ class LockPanelActivity : Activity() {
             full.onOpenApp = { openMusicApp() }
             full.onClose = { finish() }
             full.onDragY = { dy -> clockBox.translationY = dy }
+            full.onQueueMode = { open -> clockBox.visibility = if (open) View.INVISIBLE else View.VISIBLE }
             frame.addView(full, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             val clp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,

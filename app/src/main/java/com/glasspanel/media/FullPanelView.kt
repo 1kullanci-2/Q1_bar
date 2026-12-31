@@ -22,6 +22,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
+private val LIGHT_FILL = Color.rgb(230, 230, 230)
+private val DARK_INK = Color.rgb(24, 24, 24)
+
 /**
  * Tam ekran panel: kapak ekranı kaplar, altı koyuya karışır. Sol üstte çalan uygulamanın simgesi (dokununca uygulama açılır),
  * üstte ince beyaz bir çubuk (basılı tutup aşağı çekince panel kapanır). Altta şarkı, süre çubuğu ve büyük düğmeler.
@@ -69,7 +72,7 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
 
     private val title = TextView(context)
     private val artist = TextView(context)
-    private val btnShuffle = ImageButton(context)
+    private val btnQueue = ImageButton(context)
     private val btnRepeat = ImageButton(context)
     private val seek = SeekBarGlass(context)
     private val timeCur = TextView(context)
@@ -82,7 +85,21 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
 
     private var lastArt: Bitmap? = null
     private var accent = CoverPalette.DEFAULT_ACCENT
+    private var darkColor = 0xFF101418.toInt()
     private var preview = false
+    private var insetTop = 0
+    private var sheetOpen = false
+    private var queueSig = ""
+
+    /** Sıra kapağı açılıp kapanınca bildirir (saat gibi üstteki öğeler gizlenir). */
+    var onQueueMode: ((Boolean) -> Unit)? = null
+
+    private val sheet = FrameLayout(context)
+    private val sArt = ImageView(context)
+    private val sTitle = TextView(context)
+    private val sArtist = TextView(context)
+    private val sScroll = android.widget.ScrollView(context)
+    private val sList = LinearLayout(context)
 
     private val listener: () -> Unit = { render() }
     private val ticker = object : Runnable {
@@ -100,6 +117,7 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         addView(cover, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
         addView(scrim, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
 
+        buildSheet()
         buildTop()
         buildContent()
     }
@@ -171,21 +189,27 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         }
     }
 
-    private fun circle(b: ImageButton, res: Int, padDp: Float) {
+    /** Köşeleri tek tek ayarlanabilen düz dolgulu şekil (Material 3 bölünmüş düğme görünümü için). */
+    private fun shape(color: Int, tl: Float, tr: Float, br: Float, bl: Float): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(color)
+        val f = floatArrayOf(tl, tl, tr, tr, br, br, bl, bl)
+        for (n in f.indices) f[n] = context.dpf(f[n])
+        g.cornerRadii = f
+        return g
+    }
+
+    private fun iconBtn(b: ImageButton, res: Int, padDp: Float) {
         b.setImageResource(res)
         b.scaleType = ImageView.ScaleType.FIT_CENTER
         val p = context.dpi(padDp)
         b.setPadding(p, p, p, p)
-        val bg = GradientDrawable()
-        bg.shape = GradientDrawable.OVAL
-        bg.setColor(Color.argb(105, 190, 190, 190))
-        b.background = bg
     }
 
     private fun buildContent() {
         content.orientation = LinearLayout.VERTICAL
 
-        // şarkı bilgisi solda, karıştır / tekrar sağda
+        // şarkı bilgisi solda; sağda bitişik iki düğme: sıra (üç çizgi) ve tekrar
         val titleRow = LinearLayout(context)
         titleRow.orientation = LinearLayout.HORIZONTAL
         titleRow.gravity = Gravity.CENTER_VERTICAL
@@ -208,21 +232,23 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         })
         titleRow.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        circle(btnShuffle, R.drawable.ic_shuffle, 11f)
-        circle(btnRepeat, R.drawable.ic_repeat, 11f)
-        val cb = context.dpi(46f)
+        iconBtn(btnQueue, R.drawable.ic_lines, 14f)
+        iconBtn(btnRepeat, R.drawable.ic_repeat, 14f)
+        val bw = context.dpi(54f)
+        val bh = context.dpi(52f)
         titleRow.addView(
-            btnShuffle,
-            LinearLayout.LayoutParams(cb, cb).apply { leftMargin = context.dpi(12f) }
+            btnQueue,
+            LinearLayout.LayoutParams(bw, bh).apply { leftMargin = context.dpi(12f) }
         )
         titleRow.addView(
             btnRepeat,
-            LinearLayout.LayoutParams(cb, cb).apply { leftMargin = context.dpi(8f) }
+            LinearLayout.LayoutParams(bw, bh).apply { leftMargin = context.dpi(4f) }
         )
         content.addView(titleRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // kalın süre çubuğu ve süreler
         seek.barDp = 8f
+        seek.accent = Color.rgb(190, 190, 190)
         content.addView(
             seek,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -245,20 +271,19 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         val controls = LinearLayout(context)
         controls.orientation = LinearLayout.HORIZONTAL
         controls.gravity = Gravity.CENTER_VERTICAL
-        circle(btnPrev, R.drawable.ic_prev, 28f)
-        circle(btnNext, R.drawable.ic_next, 28f)
-        btnPrev.setColorFilter(Color.WHITE)
-        btnNext.setColorFilter(Color.WHITE)
-        val big = context.dpi(78f)
+        iconBtn(btnPrev, R.drawable.ic_prev, 26f)
+        iconBtn(btnNext, R.drawable.ic_next, 26f)
+        btnPrev.background = shape(Color.rgb(146, 146, 146), 36f, 36f, 36f, 36f)
+        btnNext.background = shape(Color.rgb(146, 146, 146), 36f, 36f, 36f, 36f)
+        btnPrev.setColorFilter(DARK_INK)
+        btnNext.setColorFilter(DARK_INK)
+        val hh = context.dpi(76f)
 
         playPill.orientation = LinearLayout.HORIZONTAL
         playPill.gravity = Gravity.CENTER
-        val pb = GradientDrawable()
-        pb.cornerRadius = context.dpf(39f)
-        pb.setColor(Color.rgb(232, 232, 232))
-        playPill.background = pb
-        playIc.setColorFilter(Color.rgb(24, 24, 24))
-        playLbl.setTextColor(Color.rgb(24, 24, 24))
+        playPill.background = shape(LIGHT_FILL, 30f, 30f, 30f, 30f)
+        playIc.setColorFilter(DARK_INK)
+        playLbl.setTextColor(DARK_INK)
         playLbl.textSize = 20f
         playPill.addView(playIc, LinearLayout.LayoutParams(context.dpi(30f), context.dpi(30f)))
         playPill.addView(
@@ -268,15 +293,15 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
             }
         )
 
-        controls.addView(btnPrev, LinearLayout.LayoutParams(big, big))
+        controls.addView(btnPrev, LinearLayout.LayoutParams(0, hh, 0.36f))
         controls.addView(
             playPill,
-            LinearLayout.LayoutParams(0, big, 1f).apply {
-                leftMargin = context.dpi(12f)
-                rightMargin = context.dpi(12f)
+            LinearLayout.LayoutParams(0, hh, 1f).apply {
+                leftMargin = context.dpi(8f)
+                rightMargin = context.dpi(8f)
             }
         )
-        controls.addView(btnNext, LinearLayout.LayoutParams(big, big))
+        controls.addView(btnNext, LinearLayout.LayoutParams(0, hh, 0.36f))
         content.addView(
             controls,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -294,13 +319,16 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
                 MediaRepo.controller?.transportControls?.seekTo((f * i.durationMs).toLong())
             }
         }
-        btnShuffle.setOnClickListener {
-            Controls.tapShuffle(context)
-            updateToggles()
-        }
         btnRepeat.setOnClickListener {
             Controls.tapRepeat(context)
             updateToggles()
+        }
+        btnQueue.setOnClickListener {
+            if (queueItems() == null) {
+                android.widget.Toast.makeText(context, "Bu uygulama sırayı paylaşmıyor", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                setSheet(!sheetOpen)
+            }
         }
         btnPrev.setOnClickListener { MediaRepo.controller?.transportControls?.skipToPrevious() }
         btnNext.setOnClickListener { MediaRepo.controller?.transportControls?.skipToNext() }
@@ -310,11 +338,202 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         }
 
         addView(content, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        content.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob ->
+            if (b - t != ob - ot) updateSheetMargins()
+        }
         setInsets(0, 0)
+    }
+
+    // ---- sıra kapağı ----
+
+    private fun queueItems(): List<android.media.session.MediaSession.QueueItem>? {
+        return try {
+            MediaRepo.controller?.queue?.takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun buildSheet() {
+        sheet.visibility = View.GONE
+        sheet.setPadding(context.dpi(16f), context.dpi(16f), context.dpi(16f), context.dpi(6f))
+        val box = LinearLayout(context)
+        box.orientation = LinearLayout.VERTICAL
+
+        val header = LinearLayout(context)
+        header.orientation = LinearLayout.HORIZONTAL
+        header.gravity = Gravity.CENTER_VERTICAL
+        sArt.scaleType = ImageView.ScaleType.CENTER_CROP
+        sArt.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, context.dpf(14f))
+            }
+        }
+        sArt.clipToOutline = true
+        header.addView(sArt, LinearLayout.LayoutParams(context.dpi(58f), context.dpi(58f)))
+        val hc = LinearLayout(context)
+        hc.orientation = LinearLayout.VERTICAL
+        sTitle.setTextColor(Color.WHITE)
+        sTitle.textSize = 19f
+        sTitle.typeface = Typeface.DEFAULT_BOLD
+        sTitle.setSingleLine(true)
+        sTitle.ellipsize = TextUtils.TruncateAt.END
+        sArtist.setTextColor(Color.argb(200, 255, 255, 255))
+        sArtist.textSize = 14f
+        sArtist.setSingleLine(true)
+        sArtist.ellipsize = TextUtils.TruncateAt.END
+        hc.addView(sTitle)
+        hc.addView(sArtist)
+        header.addView(
+            hc,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = context.dpi(14f) }
+        )
+        box.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        sList.orientation = LinearLayout.VERTICAL
+        sScroll.addView(sList, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        sScroll.isVerticalScrollBarEnabled = false
+        box.addView(
+            sScroll,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = context.dpi(10f) }
+        )
+        sheet.addView(box, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(
+            sheet,
+            LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                leftMargin = context.dpi(14f)
+                rightMargin = context.dpi(14f)
+                topMargin = context.dpi(76f)
+                bottomMargin = context.dpi(260f)
+            }
+        )
+        applySheetBackground()
+    }
+
+    private fun applySheetBackground() {
+        val g = GradientDrawable()
+        g.cornerRadius = context.dpf(30f)
+        g.setColor(withAlpha(mix(darkColor, Color.BLACK, 0.25f), 238))
+        sheet.background = g
+    }
+
+    private fun updateSheetMargins() {
+        val lp = sheet.layoutParams as? LayoutParams ?: return
+        val top = insetTop + context.dpi(66f)
+        val bottom = content.height + context.dpi(10f)
+        if (lp.topMargin != top || lp.bottomMargin != bottom) {
+            lp.topMargin = top
+            lp.bottomMargin = bottom
+            sheet.layoutParams = lp
+        }
+    }
+
+    private fun setSheet(open: Boolean) {
+        sheetOpen = open && queueItems() != null
+        sheet.visibility = if (sheetOpen) View.VISIBLE else View.GONE
+        if (sheetOpen) {
+            queueSig = ""
+            updateSheetMargins()
+            fillQueue()
+        }
+        updateToggles()
+        onQueueMode?.invoke(sheetOpen)
+    }
+
+    private fun fillQueue() {
+        val q = queueItems()
+        if (q == null) {
+            if (sheetOpen) setSheet(false)
+            return
+        }
+        val i = MediaRepo.info
+        sTitle.text = i?.title ?: ""
+        sArtist.text = i?.artist ?: ""
+        val art = i?.art
+        if (art != null) sArt.setImageBitmap(art) else sArt.setImageDrawable(placeholder())
+
+        val active = MediaRepo.controller?.playbackState?.activeQueueItemId ?: -1L
+        val sig = q.size.toString() + ":" + q.first().queueId + ":" + active
+        if (sig == queueSig) return
+        queueSig = sig
+
+        sList.removeAllViews()
+        var activeRow: View? = null
+        for (item in q) {
+            val isActive = item.queueId == active
+            val row = LinearLayout(context)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(context.dpi(8f), context.dpi(7f), context.dpi(10f), context.dpi(7f))
+            if (isActive) {
+                val bg = GradientDrawable()
+                bg.cornerRadius = context.dpf(22f)
+                bg.setColor(Color.argb(46, 255, 255, 255))
+                row.background = bg
+            }
+
+            val thumbBox = FrameLayout(context)
+            val thumb = ImageView(context)
+            thumb.scaleType = ImageView.ScaleType.CENTER_CROP
+            thumb.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, context.dpf(14f))
+                }
+            }
+            thumb.clipToOutline = true
+            thumb.setBackgroundColor(Color.argb(40, 255, 255, 255))
+            val ic = item.description.iconBitmap
+            if (ic != null) thumb.setImageBitmap(ic)
+            thumbBox.addView(thumb, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            if (isActive) {
+                val play = ImageView(context)
+                play.setImageResource(R.drawable.ic_play)
+                play.setColorFilter(Color.WHITE)
+                val pp = context.dpi(15f)
+                play.setPadding(pp, pp, pp, pp)
+                thumbBox.addView(play, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            row.addView(thumbBox, LinearLayout.LayoutParams(context.dpi(54f), context.dpi(54f)))
+
+            val col = LinearLayout(context)
+            col.orientation = LinearLayout.VERTICAL
+            val t = TextView(context)
+            t.text = item.description.title ?: "?"
+            t.setTextColor(if (isActive) accent else Color.WHITE)
+            t.textSize = 16f
+            t.typeface = Typeface.DEFAULT_BOLD
+            t.setSingleLine(true)
+            t.ellipsize = TextUtils.TruncateAt.END
+            col.addView(t)
+            val sub = item.description.subtitle
+            if (!sub.isNullOrBlank()) {
+                val st = TextView(context)
+                st.text = sub
+                st.setTextColor(Color.argb(185, 255, 255, 255))
+                st.textSize = 13f
+                st.setSingleLine(true)
+                st.ellipsize = TextUtils.TruncateAt.END
+                col.addView(st)
+            }
+            row.addView(
+                col,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = context.dpi(14f) }
+            )
+            row.setOnClickListener { MediaRepo.controller?.transportControls?.skipToQueueItem(item.queueId) }
+            sList.addView(
+                row,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            if (isActive) activeRow = row
+        }
+        val ar = activeRow
+        if (ar != null) sScroll.post { sScroll.scrollTo(0, (ar.top - context.dpi(8f)).coerceAtLeast(0)) }
     }
 
     /** Durum / gezinme çubuğu boşlukları: arka plan tam ekran kalır, öğeler boşluk kadar içeri alınır. */
     fun setInsets(top: Int, bottom: Int) {
+        insetTop = top
+        updateSheetMargins()
         topBar.setPadding(0, top + context.dpi(10f), 0, 0)
         content.setPadding(context.dpi(24f), 0, context.dpi(24f), bottom + context.dpi(26f))
     }
@@ -356,6 +575,8 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         val base = CoverPalette.base(b)
         accent = CoverPalette.accent(b)
         val dark = mix(base, Color.BLACK, 0.5f)
+        darkColor = dark
+        applySheetBackground()
         setBackgroundColor(dark)
         scrim.color = dark
         scrim.invalidate()
@@ -368,12 +589,24 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         intArrayOf(0xFF4F6B3A.toInt(), 0xFF22301B.toInt())
     )
 
+    /** Sıra düğmesi açıkken vurgu renginde; tekrar: kapalıyken sönük, liste ve tek şarkıda aktif ("1" işaretli). */
     private fun updateToggles() {
         Controls.sync()
-        val off = Color.argb(215, 255, 255, 255)
-        btnShuffle.setColorFilter(if (Controls.shuffle) accent else off)
-        btnRepeat.setImageResource(if (Controls.repeat == 2) R.drawable.ic_repeat_one else R.drawable.ic_repeat)
-        btnRepeat.setColorFilter(if (Controls.repeat == 0) off else accent)
+        val round = 26f
+        val small = 8f
+
+        btnQueue.background = shape(if (sheetOpen) accent else LIGHT_FILL, round, small, small, round)
+        btnQueue.setColorFilter(DARK_INK)
+
+        val mode = Controls.repeat
+        btnRepeat.setImageResource(if (mode == 2) R.drawable.ic_repeat_one else R.drawable.ic_repeat)
+        if (mode == 0) {
+            btnRepeat.background = shape(Color.argb(80, 255, 255, 255), small, round, round, small)
+            btnRepeat.setColorFilter(Color.argb(190, 255, 255, 255))
+        } else {
+            btnRepeat.background = shape(LIGHT_FILL, small, round, round, small)
+            btnRepeat.setColorFilter(DARK_INK)
+        }
     }
 
     override fun render() {
@@ -424,6 +657,7 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         playIc.setImageResource(if (i.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
         playLbl.text = if (i.isPlaying) "Duraklat" else "Oynat"
         updateToggles()
+        if (sheetOpen) fillQueue()
         tick()
     }
 

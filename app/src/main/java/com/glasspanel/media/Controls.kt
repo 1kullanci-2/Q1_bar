@@ -56,6 +56,10 @@ object Controls {
 
     /** Eylem "sonraki modu aç" der; bu yüzden mevcut mod, eylemin hedefinden bir önceki moddur. */
     private fun inferRepeat(s: String): Int? {
+        // Türkçe düğme adları (VIVI): "Sırayı tekrarla" -> kapalı, "Şarkıyı tekrarla" -> liste, "Tekrarı kapat" -> tek şarkı
+        if (s.contains("sırayı") || s.contains("listeyi") || s.contains("tümünü")) return 0
+        if (s.contains("şarkıyı") || s.contains("parçayı")) return 1
+        if (s.contains("kapat")) return 2
         if (!(s.contains("repeat_") || s.contains("repeat "))) return null
         return when {
             s.contains("one") || s.contains("track") -> 1
