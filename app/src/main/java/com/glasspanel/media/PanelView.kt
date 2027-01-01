@@ -485,6 +485,12 @@ class PanelView(context: Context) : LinearLayout(context), MediaPanel {
     /** Karıştır / tekrar durumu: kapalıyken soluk, açıkken vurgu renginde; tek şarkı tekrarında simgenin ortasında "1". */
     private fun updateToggles() {
         Controls.sync()
+        // desteklenmeyen düğmeler gizlenir (önizlemede hepsi görünür)
+        val real = MediaRepo.controller != null
+        btnShuffle.visibility = if (!real || Controls.shuffleSupported()) View.VISIBLE else View.GONE
+        btnRepeat.visibility = if (!real || Controls.repeatSupported()) View.VISIBLE else View.GONE
+        btnPrev.visibility = if (!real || Controls.canPrev()) View.VISIBLE else View.GONE
+        btnNext.visibility = if (!real || Controls.canNext()) View.VISIBLE else View.GONE
         val off = Color.argb(110, 255, 255, 255)
         btnShuffle.setColorFilter(if (Controls.shuffle) accentColor else off)
         btnRepeat.setImageResource(if (Controls.repeat == 2) R.drawable.ic_repeat_one else R.drawable.ic_repeat)
@@ -587,7 +593,7 @@ class PanelView(context: Context) : LinearLayout(context), MediaPanel {
                 }
             }
             thumb.clipToOutline = true
-            val ic = CoverCache.getForItem(MediaRepo.info?.packageName ?: "", item)
+            val ic = CoverCache.getForItem(MediaRepo.info?.packageName ?: "", MediaRepo.controller?.queueTitle?.toString(), item)
             if (ic != null) thumb.setImageBitmap(ic)
             thumbBox.addView(thumb, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             if (isActive) {

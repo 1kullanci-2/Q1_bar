@@ -80,6 +80,20 @@ object Controls {
         }
     }
 
+    /** Uygulamanın bildirdiği işlemler; hiç bildirmiyorsa (0) bilinmiyor sayılır ve her şey gösterilir. */
+    private fun actions(): Long? {
+        val st = MediaRepo.controller?.playbackState ?: return null
+        return if (st.actions == 0L) null else st.actions
+    }
+
+    private fun can(flag: Long): Boolean {
+        val a = actions() ?: return true
+        return (a and flag) != 0L
+    }
+
+    fun canPrev() = can(PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+    fun canNext() = can(PlaybackState.ACTION_SKIP_TO_NEXT)
+
     fun repeatSupported() = findCustom(REPEAT_KEYS) != null
     fun shuffleSupported() = findCustom(SHUFFLE_KEYS) != null
     fun likeSupported() = findCustom(LIKE_KEYS) != null

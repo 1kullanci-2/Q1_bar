@@ -176,9 +176,11 @@ class MediaWidgetProvider : AppWidgetProvider() {
             // karıştır / tekrar yalnızca yeterince geniş widget'ta görünür; kapalıyken soluk, açıkken vurgu renginde
             Controls.sync()
             val wide = wDp >= 340
-            val vis = if (wide) View.VISIBLE else View.GONE
-            rv.setViewVisibility(R.id.w_shuffle, vis)
-            rv.setViewVisibility(R.id.w_repeat, vis)
+            val hasC = MediaRepo.controller != null
+            rv.setViewVisibility(R.id.w_shuffle, if (wide && (!hasC || Controls.shuffleSupported())) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.w_repeat, if (wide && (!hasC || Controls.repeatSupported())) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.w_prev, if (!hasC || Controls.canPrev()) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.w_next, if (!hasC || Controls.canNext()) View.VISIBLE else View.GONE)
             val accent = CoverPalette.accent(art)
             val off = Color.argb(110, 255, 255, 255)
             rv.setInt(R.id.w_shuffle, "setColorFilter", if (Controls.shuffle) accent else off)

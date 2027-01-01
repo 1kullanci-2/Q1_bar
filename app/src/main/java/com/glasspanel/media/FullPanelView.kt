@@ -75,6 +75,7 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
     private val btnQueue = ImageButton(context)
     private val btnRepeat = ImageButton(context)
     private val seek = SeekBarGlass(context)
+    private val timeRowV = LinearLayout(context)
     private val timeCur = TextView(context)
     private val timeTotal = TextView(context)
     private val btnPrev = ImageButton(context)
@@ -255,7 +256,7 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
                 topMargin = context.dpi(18f)
             }
         )
-        val timeRow = LinearLayout(context)
+        val timeRow = timeRowV
         timeRow.orientation = LinearLayout.HORIZONTAL
         timeRow.setPadding(context.dpi(4f), 0, context.dpi(4f), 0)
         for (t in listOf(timeCur, timeTotal)) {
@@ -482,7 +483,7 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
             }
             thumb.clipToOutline = true
             thumb.setBackgroundColor(Color.argb(40, 255, 255, 255))
-            val ic = CoverCache.getForItem(MediaRepo.info?.packageName ?: "", item)
+            val ic = CoverCache.getForItem(MediaRepo.info?.packageName ?: "", MediaRepo.controller?.queueTitle?.toString(), item)
             if (ic != null) thumb.setImageBitmap(ic)
             thumbBox.addView(thumb, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             if (isActive) {
@@ -595,16 +596,32 @@ class FullPanelView(context: Context) : FrameLayout(context), MediaPanel {
         val round = 26f
         val small = 8f
 
-        btnQueue.background = shape(if (sheetOpen) accent else LIGHT_FILL, round, small, small, round)
+        // desteklenmeyen düğmeler gizlenir (önizlemede hepsi görünür)
+        val real = !preview && MediaRepo.controller != null
+        val showQueue = !real || queueItems() != null
+        val showRepeat = !real || Controls.repeatSupported()
+        btnQueue.visibility = if (showQueue) View.VISIBLE else View.GONE
+        btnRepeat.visibility = if (showRepeat) View.VISIBLE else View.GONE
+        btnPrev.visibility = if (!real || Controls.canPrev()) View.VISIBLE else View.GONE
+        btnNext.visibility = if (!real || Controls.canNext()) View.VISIBLE else View.GONE
+        val hasDur = !real || (MediaRepo.info?.durationMs ?: 0L) > 0L
+        seek.visibility = if (hasDur) View.VISIBLE else View.GONE
+        timeRowV.visibility = if (hasDur) View.VISIBLE else View.GONE
+
+        // tek düğme kalırsa tam yuvarlak, ikisi birlikteyse bitişik köşeler dar
+        val both = showQueue && showRepeat
+        val qr = if (both) small else round
+        btnQueue.background = shape(if (sheetOpen) accent else LIGHT_FILL, round, qr, qr, round)
         btnQueue.setColorFilter(DARK_INK)
 
         val mode = Controls.repeat
         btnRepeat.setImageResource(if (mode == 2) R.drawable.ic_repeat_one else R.drawable.ic_repeat)
+        val rl = if (both) small else round
         if (mode == 0) {
-            btnRepeat.background = shape(Color.argb(80, 255, 255, 255), small, round, round, small)
+            btnRepeat.background = shape(Color.argb(80, 255, 255, 255), rl, round, round, rl)
             btnRepeat.setColorFilter(Color.argb(190, 255, 255, 255))
         } else {
-            btnRepeat.background = shape(LIGHT_FILL, small, round, round, small)
+            btnRepeat.background = shape(LIGHT_FILL, rl, round, round, rl)
             btnRepeat.setColorFilter(DARK_INK)
         }
     }

@@ -201,9 +201,19 @@ class MediaListenerService : NotificationListenerService() {
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             ?: loadArtFromUri(md)
-        // kapak geldiyse diske kaydet; gelmediyse (ör. internet yok) kayıtlı kopyayı kullan
-        if (live != null) CoverCache.saveForMetadata(c.packageName, md, live)
-        val art = live ?: CoverCache.getForMetadata(c.packageName, md)
+        val ctxName = try {
+            c.queueTitle?.toString()
+        } catch (_: Exception) {
+            null
+        }
+        if (live != null && live !== liveRef) {
+            liveRef = live
+            liveBad = CoverCache.isPlaceholder(live)
+            CoverCache.saveForMetadata(c.packageName, md, ctxName, live)
+        }
+        // önce kayıtlı kapak; yoksa uygulamanın verdiği (yer tutucu değilse)
+        val art = CoverCache.getForMetadata(c.packageName, md, ctxName)
+            ?: if (live != null && !(live === liveRef && liveBad)) live else null
         prefetchQueue(c)
         val playing = st?.state == PlaybackState.STATE_PLAYING
         val info = TrackInfo(
@@ -227,6 +237,8 @@ class MediaListenerService : NotificationListenerService() {
     }
 
     private var queueSig = ""
+    private var liveRef: Bitmap? = null
+    private var liveBad = false
 
     private fun prefetchQueue(c: MediaController) {
         val q = try {
@@ -235,10 +247,15 @@ class MediaListenerService : NotificationListenerService() {
             null
         }
         if (q.isNullOrEmpty()) return
-        val sig = c.packageName + ":" + q.size + ":" + q.first().queueId + ":" + q.last().queueId
+        val ctxName = try {
+            c.queueTitle?.toString()
+        } catch (_: Exception) {
+            null
+        }
+        val sig = c.packageName + ":" + ctxName + ":" + q.size + ":" + q.first().queueId + ":" + q.last().queueId
         if (sig == queueSig) return
         queueSig = sig
-        CoverCache.prefetch(c.packageName, q)
+        CoverCache.prefetch(c.packageName, ctxName, q)
     }
 
     private fun loadArtFromUri(md: MediaMetadata): Bitmap? {

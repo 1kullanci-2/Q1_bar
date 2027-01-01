@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var previewTime: TextClock
     private lateinit var previewDate: TextClock
     private lateinit var sizeLabel: TextView
+    private lateinit var coverInfo: TextView
     private var previewAccent = CoverPalette.DEFAULT_ACCENT
 
     // güncelleme kartı
@@ -246,6 +247,34 @@ class MainActivity : AppCompatActivity() {
             Ui.lp(this, 4f)
         )
 
+        // ---- Kapak önbelleği ----
+        root.addView(Ui.section(this, "KAPAK ÖNBELLEĞİ"), Ui.lp(this, 24f))
+        val covers = Ui.card(this, root, 8f)
+        coverInfo = Ui.soft(this, "")
+        covers.addView(
+            Ui.soft(
+                this,
+                "Çalan ve sıradaki şarkıların kapakları cihaza kaydedilir; internet yokken de görünür."
+            )
+        )
+        covers.addView(coverInfo, Ui.lp(this, 6f))
+        covers.addView(Ui.filled(this, "Kapakları düzenle") {
+            startActivity(Intent(this, CoversActivity::class.java))
+        }, Ui.lp(this, 12f))
+        covers.addView(Ui.outlined(this, "Önbelleği temizle") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Önbellek temizlensin mi?")
+                .setMessage("Kaydedilen tüm kapaklar, elle değiştirdiklerin de dahil silinir.")
+                .setPositiveButton("Temizle") { _, _ ->
+                    CoverCache.clearAll()
+                    MediaListenerService.instance?.reload()
+                    refreshCoverInfo()
+                }
+                .setNegativeButton("Vazgeç", null)
+                .show()
+        }, Ui.lp(this, 8f))
+        refreshCoverInfo()
+
         // ---- Kurulum ----
         root.addView(Ui.section(this, "KURULUM"), Ui.lp(this, 26f))
         val setup = Ui.card(this, root, 8f)
@@ -433,9 +462,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshCoverInfo() {
+        val mb = CoverCache.sizeBytes() / 1024f / 1024f
+        coverInfo.text = "${CoverCache.count()} kapak · " + String.format(java.util.Locale.US, "%.1f", mb) + " MB"
+    }
+
     override fun onResume() {
         super.onResume()
         refreshStatus()
+        refreshCoverInfo()
 
         if (Perms.notificationAccess(this) && Prefs.enabled(this)) {
             // dinleyiciyi ve arka plan servisini canlandır
